@@ -193,7 +193,7 @@ export default function BarraPaciente() {
 
             {/* Idade gestacional */}
             <div style={campoWrap}>
-              <span style={labelStyle}>Idade gestacional</span>
+              <span style={labelStyle}>IG ao nascer</span>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <input
                   inputMode="numeric" placeholder="sem"

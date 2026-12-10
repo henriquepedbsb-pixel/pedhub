@@ -44,6 +44,8 @@ import {
   percFromBand3, percFromBand5, percFromBand7, zFromBand,
 } from "../lib/calc/percentis";
 import { fmtBR } from "../lib/numero";
+import { useCampoDaBarra, igDaBarra, pmaDaBarra } from "../lib/paciente";
+import OrigemPeso from "../components/OrigemPeso";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TABELAS LMS — OMS (WHO Child Growth Standards 2006)
@@ -560,7 +562,11 @@ export default function Percentis({ somenteOMS = false }) {
 
   // Pré-termo (Intergrowth nascimento / Fenton — foto ao nascer)
   const [pSexo, setPSexo]   = useState("M");
-  const [pIg, setPIg]       = useState("");
+  // IG ao nascer (semanas completas) — nasce com a barra do paciente
+  const [pIg, setPIg, pIgDaBarra] = useCampoDaBarra((p) => {
+    const ig = igDaBarra(p);
+    return ig ? String(ig.semanas) : null;
+  });
   const [pPeso, setPPeso]   = useState("");
   const [pComp, setPComp]   = useState("");
   const [pPc, setPPc]       = useState("");
@@ -568,7 +574,14 @@ export default function Percentis({ somenteOMS = false }) {
 
   // Intergrowth Postnatal (acompanhamento longitudinal por IGPM atual)
   // Sexo é compartilhado com o bloco "ao nascimento" (pSexo) na mesma aba.
-  const [nIgpm, setNIgpm]     = useState("");
+  // IGPM atual = IG ao nascer + idade da barra (semanas completas). Só para
+  // prematuro (IG < 37 sem) e dentro da faixa do Intergrowth Postnatal (27–64).
+  const [nIgpm, setNIgpm, nIgpmDaBarra] = useCampoDaBarra((p) => {
+    const ig = igDaBarra(p);
+    const pma = pmaDaBarra(p);
+    if (!ig || ig.semanas >= 37 || !pma || pma.semanas < 27 || pma.semanas > 64) return null;
+    return String(pma.semanas);
+  });
   const [nPeso, setNPeso]     = useState("");
   const [nAltura, setNAltura] = useState("");
   const [nPc, setNPc]         = useState("");
@@ -749,14 +762,14 @@ export default function Percentis({ somenteOMS = false }) {
           sexo={pSexo}
           setSexo={v => { setPSexo(v); setPRes(null); setNRes(null); }}
           /* ao nascimento (Intergrowth-21st Newborn) */
-          ig={pIg}       setIg={setPIg}
+          ig={pIg}       setIg={setPIg}     igVemDaBarra={pIgDaBarra}
           nPeso={pPeso}  setNPeso={setPPeso}
           nComp={pComp}  setNComp={setPComp}
           nPc={pPc}      setNPc={setPPc}
           calcNasc={() => calcPreterm(true)}
           resNasc={pRes}
           /* seguimento pós-natal (Intergrowth Postnatal) */
-          igpm={nIgpm}   setIgpm={setNIgpm}
+          igpm={nIgpm}   setIgpm={setNIgpm} igpmDaBarra={nIgpmDaBarra}
           poPeso={nPeso} setPoPeso={setNPeso}
           poAlt={nAltura} setPoAlt={setNAltura}
           poPc={nPc}     setPoPc={setNPc}
@@ -769,7 +782,7 @@ export default function Percentis({ somenteOMS = false }) {
       {!somenteOMS && tab === 2 && (
         <PretermTab
           sexo={pSexo} setSexo={v => { setPSexo(v); setPRes(null); }}
-          ig={pIg}     setIg={setPIg}
+          ig={pIg}     setIg={setPIg}   igVemDaBarra={pIgDaBarra}
           peso={pPeso} setPeso={setPPeso}
           comp={pComp} setComp={setPComp}
           pc={pPc}     setPc={setPPc}
@@ -782,7 +795,7 @@ export default function Percentis({ somenteOMS = false }) {
       )}
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="OMS 2006 · Intergrowth-21st 2014 · Intergrowth-21st Postnatal 2015 · Fenton 2013"
         nota="Nas curvas de prematuro o z-score é interpolado/extrapolado a partir dos centis publicados (P3–P97) e pode ultrapassar ±2 DP nos extremos."
       />
@@ -794,7 +807,7 @@ export default function Percentis({ somenteOMS = false }) {
 // Sub-componente para abas pré-termo (foto ao nascer: Intergrowth nasc. / Fenton)
 // ─────────────────────────────────────────────────────────────────────────────
 function PretermTab({ sexo, setSexo, ig, setIg, peso, setPeso, comp, setComp, pc, setPc,
-                      calc, res, igRange, titulo, subtitulo }) {
+                      calc, res, igRange, titulo, subtitulo, igVemDaBarra = false }) {
   return (
     <div>
       <div style={{ background:"var(--surface)", borderRadius:"12px", padding:"16px", marginBottom:"16px",
@@ -817,6 +830,7 @@ function PretermTab({ sexo, setSexo, ig, setIg, peso, setPeso, comp, setComp, pc
         </p>
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           <Input label={`IG ao nascimento (${igRange})`} val={ig}   set={setIg}   ph="ex: 30"   unit="semanas" />
+          <OrigemPeso ativo={igVemDaBarra} texto="IG da barra do paciente — altere aqui para usar outra" />
           <Input label="Peso ao nascimento"              val={peso}  set={setPeso} ph="ex: 1500" unit="g"       />
           <Input label="Comprimento"                     val={comp}  set={setComp} ph="ex: 38,0" unit="cm"      />
           <Input label="Perímetro Cefálico"              val={pc}    set={setPc}   ph="ex: 27,0" unit="cm"      />
@@ -862,6 +876,7 @@ function PrematuroTab({
   sexo, setSexo,
   ig, setIg, nPeso, setNPeso, nComp, setNComp, nPc, setNPc, calcNasc, resNasc,
   igpm, setIgpm, poPeso, setPoPeso, poAlt, setPoAlt, poPc, setPoPc, calcPost, resPost,
+  igVemDaBarra = false, igpmDaBarra = false,
 }) {
   return (
     <div>
@@ -890,6 +905,7 @@ function PrematuroTab({
         </div>
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           <Input label="IG ao nascimento (24–42 semanas)" val={ig}    set={setIg}    ph="ex: 30"   unit="semanas" />
+          <OrigemPeso ativo={igVemDaBarra} texto="IG da barra do paciente — altere aqui para usar outra" />
           <Input label="Peso ao nascimento"               val={nPeso} set={setNPeso} ph="ex: 1500" unit="g"       />
           <Input label="Comprimento"                       val={nComp} set={setNComp} ph="ex: 38,0" unit="cm"      />
           <Input label="Perímetro Cefálico"               val={nPc}   set={setNPc}   ph="ex: 27,0" unit="cm"      />
@@ -932,6 +948,7 @@ function PrematuroTab({
         </div>
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           <Input label="IGPM atual (27–64 semanas)" val={igpm}   set={setIgpm}   ph="ex: 44"   unit="semanas" />
+          <OrigemPeso ativo={igpmDaBarra} texto="IGPM calculada pela barra (IG ao nascer + idade) — altere aqui para usar outra" />
           <Input label="Peso atual"                 val={poPeso} set={setPoPeso} ph="ex: 3200" unit="g"       />
           <Input label="Estatura atual"              val={poAlt}  set={setPoAlt}  ph="ex: 48,0" unit="cm"      />
           <Input label="Perímetro Cefálico atual"    val={poPc}   set={setPoPc}   ph="ex: 34,0" unit="cm"      />

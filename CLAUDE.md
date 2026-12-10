@@ -389,7 +389,19 @@ Executar **na ordem**. Uma tarefa por PR/commit lógico. Rodar `npm run build`
   digitar sobrescreve só naquele módulo) e mostram `<OrigemPeso />` quando o
   valor veio da barra. **Não adotam, de propósito:** campos de peso **de
   nascimento** (`classificacao-rn`, PN do `canguru`, `neonatologia-1`).
-  Pendente: idade/IG da barra nos módulos e `percentis`.
+  **Adoção da IG (10/12/2026):** a IG da barra é a **IG ao nascer** (rótulo
+  "IG ao nascer"). Hooks em `paciente.js`: `useCampoIG()` (semanas + dias
+  andam juntos), `useCampoDaBarra(derivar, padrao)` (genérico) e os helpers
+  `igDaBarra`, `pmaDaBarra` (IG + idade em dias completos), `dnCompletaDaBarra`
+  e `dnIsoDaBarra`. `<OrigemPeso texto="…" />` mostra a origem. Ligados:
+  IG ao nascer → `neonatologia-3`, `classificacao-rn`, `idade-gestacional`
+  (+ DN), `canguru` (+ DN, 2 abas), `sala-de-parto`, `percentis` (ao nascer),
+  `sepse-neonatal` (grupo ≥ 35 / < 35), `rop` (IG ≤ 32 sim/não); IGPM →
+  `percentis` (Intergrowth Postnatal, só IG < 37) e `cardiologia` (coluna de
+  Dionne). **Não ligados, de propósito (pendência clínica):** `nec` (campo
+  "IG" alimenta a gentamicina/metronidazol do NeoFax, que é por IGPM + dias de
+  vida) e `DorNeonatal` (faixas do ajuste N-PASS no módulo diferem do
+  instrumento original: < 28 / 28–31 / 32–35 sem).
 - **T2 — FEITO.** `src/lib/farmacos.js` (catálogo fármaco+indicação, cada dose
   com `fonte`) + `src/lib/calc/` (`dose.js`, `tig.js`, `gotejamento.js`,
   `percentis.js`) com testes Vitest e `@vitest/coverage-v8`. `pedfarma.jsx`

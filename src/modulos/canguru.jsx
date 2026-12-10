@@ -18,7 +18,7 @@ import {
   Info, ClipboardList, RefreshCw, Clock,
 } from 'lucide-react';
 import { fmtBR } from '../lib/numero';
-import { useCampoPeso } from '../lib/paciente';
+import { useCampoPeso, useCampoIG, useCampoDaBarra, dnIsoDaBarra } from '../lib/paciente';
 import OrigemPeso from '../components/OrigemPeso';
 
 /* ── Paleta ── */
@@ -322,7 +322,7 @@ export default function Canguru() {
       {tab === 1 && <TabReceituario />}
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="ESPGHAN/ESPEN 2018 · NeoFax 2023 · SBP"
       />
     </div>
@@ -336,9 +336,9 @@ function TabPrescricao() {
   const [nome,      setNome]      = useState('');
   const [pesoG, setPesoG, pesoDaBarra] = useCampoPeso("g");
   const [pesornG,   setPesornG]   = useState('');
-  const [igSem,     setIgSem]     = useState('');
-  const [igDias,    setIgDias]    = useState('');
-  const [dataNasc,  setDataNasc]  = useState('');
+  // IG ao nascer e DN nascem com a barra do paciente (editáveis aqui)
+  const [igSem, setIgSem, igDias, setIgDias, igDaBarra] = useCampoIG();
+  const [dataNasc, setDataNasc, dnDaBarra] = useCampoDaBarra(dnIsoDaBarra);
   const [tipoDieta, setTipoDieta] = useState('');
   const [volKg,     setVolKg]     = useState('');
   const [tomadas,   setTomadas]   = useState('');
@@ -415,8 +415,10 @@ function TabPrescricao() {
             <Inp value={igDias} onChange={setIgDias} placeholder="3" mode="numeric" />
           </Fld>
         </Grid2>
+        <OrigemPeso ativo={igDaBarra} texto="IG da barra do paciente — altere aqui para usar outra" />
         <Fld label="Data de nascimento *">
           <DateInp value={dataNasc} onChange={setDataNasc} />
+          <OrigemPeso ativo={dnDaBarra} texto="Data da barra do paciente — altere aqui para usar outra" />
           {diasCalc !== null && (
             <IdadeBadge dias={diasCalc} igpm={igpmPreview} />
           )}
@@ -520,9 +522,9 @@ function TabReceituario() {
   const [nrSES,     setNrSES]     = useState('');
   const [pesoG, setPesoG, pesoDaBarra] = useCampoPeso("g");
   const [pesornG,   setPesornG]   = useState('');
-  const [igSem,     setIgSem]     = useState('');
-  const [igDias,    setIgDias]    = useState('');
-  const [dataNasc,  setDataNasc]  = useState('');
+  // IG ao nascer e DN nascem com a barra do paciente (editáveis aqui)
+  const [igSem, setIgSem, igDias, setIgDias, igDaBarra] = useCampoIG();
+  const [dataNasc, setDataNasc, dnDaBarra] = useCampoDaBarra(dnIsoDaBarra);
   const [tipoDieta, setTipoDieta] = useState('');
   const [volKg,     setVolKg]     = useState('');
   const [sachets,   setSachets]   = useState('6');
@@ -603,8 +605,10 @@ function TabReceituario() {
             <Inp value={igDias} onChange={setIgDias} placeholder="3" mode="numeric" />
           </Fld>
         </Grid2>
+        <OrigemPeso ativo={igDaBarra} texto="IG da barra do paciente — altere aqui para usar outra" />
         <Fld label="Data de nascimento *">
           <DateInp value={dataNasc} onChange={setDataNasc} />
+          <OrigemPeso ativo={dnDaBarra} texto="Data da barra do paciente — altere aqui para usar outra" />
           {diasCalc !== null && (
             <IdadeBadge dias={diasCalc} igpm={igpmPreview} />
           )}

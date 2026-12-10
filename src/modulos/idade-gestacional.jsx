@@ -4,6 +4,8 @@ import { useState } from "react";
 import RodapeModulo from "../components/RodapeModulo";
 import BarraResultado, { BARRA_RESULTADO_H } from "../components/BarraResultado";
 import { CalendarClock, Info, ChevronRight } from "lucide-react";
+import { useCampoIG, useCampoDaBarra, dnCompletaDaBarra } from "../lib/paciente";
+import OrigemPeso from "../components/OrigemPeso";
 
 const PRIMARY = "#2563EB";
 const TERMO_DIAS = 280; // 40 semanas
@@ -114,9 +116,9 @@ function MetricRow({ rotulo, valor, sub }) {
 
 /* ─── Componente principal ────────────────────────────────────────────────── */
 export default function IdadeGestacional() {
-  const [dataNasc, setDataNasc] = useState("");
-  const [igSemRaw, setIgSemRaw] = useState("");
-  const [igDiaRaw, setIgDiaRaw] = useState("");
+  // DN e IG ao nascer nascem com a barra do paciente (editáveis aqui)
+  const [dataNasc, setDataNasc, dnDaBarra] = useCampoDaBarra(dnCompletaDaBarra);
+  const [igSemRaw, setIgSemRaw, igDiaRaw, setIgDiaRaw, igDaBarra] = useCampoIG();
   const [dataRef, setDataRef]   = useState(hojeBR());
 
   const nasc = parseDateBR(dataNasc);
@@ -165,6 +167,7 @@ export default function IdadeGestacional() {
           placeholder="dd/mm/aaaa" maxLength={10} autoComplete="off"
           style={{ width: "100%", padding: "9px 12px", borderRadius: 8, fontSize: 15, border: "1.5px solid #93C5FD", outline: "none", background: "var(--surface)", boxSizing: "border-box", letterSpacing: "0.05em" }}
         />
+        <OrigemPeso ativo={dnDaBarra} texto="Data da barra do paciente — altere aqui para usar outra" />
 
         <label style={{ fontSize: 11, fontWeight: 700, color: "var(--tx-blue)", display: "block", margin: "10px 0 4px" }}>
           IDADE GESTACIONAL AO NASCER
@@ -189,6 +192,7 @@ export default function IdadeGestacional() {
             <p style={{ fontSize: 11, color: "var(--muted)", margin: "3px 0 0", textAlign: "center" }}>dias (0–6)</p>
           </div>
         </div>
+        <OrigemPeso ativo={igDaBarra} texto="IG da barra do paciente — altere aqui para usar outra" />
 
         <label style={{ fontSize: 11, fontWeight: 700, color: "var(--tx-blue)", display: "block", margin: "10px 0 4px" }}>
           DATA DE AVALIAÇÃO
@@ -354,7 +358,7 @@ export default function IdadeGestacional() {
       </div>
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="SBP / AAP — Engle WA, Pediatrics 2004 (reafirmado 2024)"
         nota="Confira a idade gestacional ao nascer com o método de datação mais confiável disponível."
       />

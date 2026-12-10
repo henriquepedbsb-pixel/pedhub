@@ -1,6 +1,8 @@
 // src/modulos/rop.jsx
 import { useState } from "react";
 import RodapeModulo from "../components/RodapeModulo";
+import { useCampoDaBarra, igDaBarra } from "../lib/paciente";
+import OrigemPeso from "../components/OrigemPeso";
 import {
   AlertTriangle,
   ChevronDown,
@@ -114,7 +116,11 @@ export default function Rop() {
   });
 
   const [peso1500, setPeso1500] = useState(null);
-  const [ig32, setIg32] = useState(null);
+  // IG ao nascer ≤ 32 sem completas — nasce com a IG da barra (sim/não)
+  const [ig32, setIg32, ig32DaBarra] = useCampoDaBarra((p) => {
+    const g = igDaBarra(p);
+    return g ? g.semanas <= 32 : null;
+  }, null);
   const [fatorRisco, setFatorRisco] = useState(null);
 
   const toggle = (chave) => setAbertas((prev) => ({ ...prev, [chave]: !prev[chave] }));
@@ -134,6 +140,7 @@ export default function Rop() {
           <div className="space-y-2">
             <ToggleField label="Peso ao nascer ≤ 1500 g?" value={peso1500} onChange={setPeso1500} />
             <ToggleField label="Idade gestacional ≤ 32 semanas?" value={ig32} onChange={setIg32} />
+            <OrigemPeso ativo={ig32DaBarra} texto="Respondido pela IG da barra do paciente — toque para mudar" />
             <ToggleField label="RN de maior peso/IG, mas com curso clínico instável (O₂ prolongado, sepse, transfusão, etc.) e indicação do neonatologista?" value={fatorRisco} onChange={setFatorRisco} />
           </div>
           {respondidoTudo && (
@@ -224,7 +231,7 @@ export default function Rop() {
       </div>
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="Diretrizes Brasileiras de ROP (SBP · SBOP) · AAP · ICROP"
       />
     </div>

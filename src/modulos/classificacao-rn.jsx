@@ -22,6 +22,8 @@ import {
 import AvisoSanidade from "../components/AvisoSanidade";
 import { avisoPesoG } from "../lib/sanity";
 import { fmtBR } from "../lib/numero";
+import { useCampoIG } from "../lib/paciente";
+import OrigemPeso from "../components/OrigemPeso";
 
 const COR = "#DB2777";
 
@@ -219,8 +221,7 @@ function ResultSimetria({ resultado }) {
 /* ─── Componente principal ────────────────────────────────────────────────── */
 export default function ClassificacaoRN() {
   const [sexo, setSexo]       = useState("M");
-  const [igSem, setIgSem]     = useState("");
-  const [igDias, setIgDias]   = useState("");
+  const [igSem, setIgSem, igDias, setIgDias, igDaBarra] = useCampoIG(); // IG ao nascer — nasce com a barra
   const [peso, setPeso]       = useState("");
   const [estatura, setEstatura] = useState("");
   const [pc, setPc]           = useState("");
@@ -298,6 +299,7 @@ export default function ClassificacaoRN() {
           <Input label="Semanas" val={igSem} set={setIgSem} ph="ex: 32" unit="sem" mode="numeric" />
           <Input label="Dias" val={igDias} set={setIgDias} ph="0–6" unit="dias" mode="numeric" />
         </div>
+        <OrigemPeso ativo={igDaBarra} texto="IG da barra do paciente — altere aqui para usar outra" />
       </Card>
 
       <Card>
@@ -367,7 +369,7 @@ export default function ClassificacaoRN() {
       )}
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="IG: faixas SBP · peso ao nascer: OMS/SBP · AIG/PIG/GIG: Intergrowth-21st (Villar J et al. Lancet 2014) e Fenton 2013 (Fenton TR & Kim JH. BMC Pediatrics 2013)"
         nota="Simetria do PIG é orientação geral (peso × perímetro cefálico); a etiologia da restrição de crescimento deve sempre ser investigada pelo médico assistente."
       />

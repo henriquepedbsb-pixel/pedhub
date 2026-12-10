@@ -5,7 +5,7 @@
 // digitar no campo para usar outro. Chrome neutro (tokens de tema).
 import { UserRound } from "lucide-react";
 
-export default function OrigemPeso({ ativo }) {
+export default function OrigemPeso({ ativo, texto = "Peso da barra do paciente — digite aqui para usar outro" }) {
   if (!ativo) return null;
   return (
     <p
@@ -16,7 +16,7 @@ export default function OrigemPeso({ ativo }) {
       }}
     >
       <UserRound size={12} style={{ flexShrink: 0 }} />
-      Peso da barra do paciente — digite aqui para usar outro
+      {texto}
     </p>
   );
 }
