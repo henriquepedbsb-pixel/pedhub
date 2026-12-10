@@ -130,12 +130,24 @@ export function interpolate(hours, key, igW, tbls) {
   return row[0];
 }
 
-function getSBPRow(igW, eRows) {
-  for (const r of eRows) {
-    if (igW >= r.low && igW <= r.high) return r;
-  }
-  return eRows[eRows.length - 1];
+/* ── IG corrigida (idade pós-menstrual) ──
+   SBP 2021 / Maisels 2012: no RN < 35 sem a tabela de fototerapia/EST é
+   lida pela IG CORRIGIDA = IG ao nascer + dias de vida completos
+   (ex.: RN de 29 0/7 sem com 7 dias → usar a faixa de 30 0/7 sem).
+   As curvas AAP 2022 (≥ 35 sem), ao contrário, usam a IG AO NASCER e as
+   horas de vida — por isso a IG corrigida só entra no ramo SBP. */
+export function idadeCorrigida(igSem, igDias, horasVida) {
+  const s = Number(igSem), d = Number(igDias) || 0, h = Number(horasVida);
+  if (!Number.isFinite(s) || s <= 0 || !Number.isFinite(h) || h < 0) return null;
+  const diasClamp = Math.min(6, Math.max(0, Math.floor(d)));
+  const total = Math.floor(s) * 7 + diasClamp + Math.floor(h / 24);
+  return { semanas: Math.floor(total / 7), dias: total % 7, totalDias: total };
 }
+
+export function fmtIG(sem, dias) {
+  return dias ? `${sem} sem ${dias} d` : `${sem} sem`;
+}
+
 
 /* ── Idade de vida a partir do nascimento (PacienteContext) ──
    Regra clínica: só calcula automaticamente quando DATA e HORA de
@@ -350,7 +362,8 @@ export default function IctericiaNeonatal() {
 
   /* ── Inputs da calculadora ── */
   const [igSel,       setIgSel]       = useState('');
-  const [ageVal,      setAgeVal]      = useState('');
+  const [igDias,      setIgDias]      = useState('0');
+  const [ageVal,     setAgeVal]      = useState('');
   const [ageUnit,     setAgeUnit]     = useState('h');
   const [bili,        setBili]        = useState('');
   const [biliType,    setBiliType]    = useState('TSB');
@@ -450,6 +463,14 @@ export default function IctericiaNeonatal() {
   const hasNeuro    = nIg38 || nAAP.n_alb || nAAP.n_hemol || nAAP.n_sepse || nAAP.n_instab;
   const hasSBPNeuro = Object.values(rSBP).some(v => v);
 
+  /* ── IG corrigida — atualiza a cada mudança de IG ou idade de vida ── */
+  const horasVida = (() => {
+    const n = parseFld(ageVal);
+    if (ageVal === '' || isNaN(n) || n < 0) return null;
+    return ageUnit === 'd' ? n * 24 : n;
+  })();
+  const pma = ig && horasVida !== null ? idadeCorrigida(ig, igDias, horasVida) : null;
+
   /* ── Cálculo principal (reativo) ── */
   const res = useMemo(() => {
     if (!ig || !ageVal || !bili) return null;
@@ -471,13 +492,19 @@ export default function IctericiaNeonatal() {
     }
 
     if (ig < 35) {
-      /* ── SBP 2021 ── */
-      const row = getSBPRow(ig, tableData.E);
+      /* ── SBP 2021 — faixa pela IG CORRIGIDA (IG ao nascer + dias de vida) ── */
+      const pmaR = idadeCorrigida(ig, igDias, hours);
+      if (!pmaR) return null;
+      const rowIdx = tableData.E.findIndex(r => pmaR.semanas >= r.low && pmaR.semanas <= r.high);
+      const rowI   = rowIdx >= 0 ? rowIdx : tableData.E.length - 1;
+      const row    = tableData.E[rowI];
+      const pmaAcimaTabela = pmaR.semanas >= 35;
       const photoThresh = hasSBPNeuro ? row.photoL : row.photoH;
       const estThresh   = hasSBPNeuro ? row.estL   : row.estH;
-      const isProphy    = ig <= 26;
+      const isProphy    = ig <= 26; // profilaxia: critério pela IG AO NASCER
       const zone = biliN >= estThresh ? 'C' : biliN >= photoThresh ? 'B' : 'A';
-      return {type:'SBP', ig, hours, biliN, biliType, row, hasSBPNeuro,
+      return {type:'SBP', ig, igDias: Number(igDias) || 0, pma: pmaR, rowI, pmaAcimaTabela,
+              hours, biliN, biliType, row, hasSBPNeuro,
               photoThresh, estThresh, isProphy, riseRate, bdN, zone};
     } else {
       /* ── AAP 2022 ── */
@@ -511,7 +538,7 @@ export default function IctericiaNeonatal() {
               photoThresh, exsangThresh, escalThresh, diff,
               zone, baRatio, baAlarm, baLimit, riseRate, bdN, albN};
     }
-  }, [ig, ageVal, ageUnit, bili, biliType, bd, albumin,
+  }, [ig, igDias, ageVal, ageUnit, bili, biliType, bd, albumin,
       prevBili, prevAgeVal, prevAgeUnit, hasNeuro, hasSBPNeuro, tableData]);
 
   /* ────────────────────────────────────────
@@ -579,7 +606,7 @@ export default function IctericiaNeonatal() {
       {tab === 'guide'  && <GuiaTab />}
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="AAP 2022 (Kemper AR et al. Pediatrics 2022;150(3):e2022058859) · SBP 2021 (Depto. Científico de Neonatologia. Manual de Orientação nº 10, set/2021)"
       />
     </div>
@@ -633,15 +660,21 @@ export default function IctericiaNeonatal() {
 
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:10}}>
             <Fld label="Idade gestacional ao nascer">
-              <select value={igSel} onChange={e=>setIgSel(e.target.value)} style={selStyle}>
-                <option value="">— selecione —</option>
-                {[['23','< 24 sem'],['24','24 sem'],['25','25 sem'],['26','26 sem'],['27','27 sem'],
-                  ['28','28 sem'],['29','29 sem'],['30','30 sem'],['31','31 sem'],['32','32 sem'],
-                  ['33','33 sem'],['34','34 sem'],['35','35 sem'],['36','36 sem'],['37','37 sem'],
-                  ['38','38 sem'],['39','39 sem'],['40','≥ 40 sem']].map(([v,l])=>(
-                  <option key={v} value={v}>{l}</option>
-                ))}
-              </select>
+              <div style={{display:'flex',gap:6}}>
+                <select value={igSel} onChange={e=>setIgSel(e.target.value)} style={{...selStyle,flex:1,minWidth:0,paddingLeft:8,paddingRight:2}}>
+                  <option value="">— sem —</option>
+                  {[['23','< 24 sem'],['24','24 sem'],['25','25 sem'],['26','26 sem'],['27','27 sem'],
+                    ['28','28 sem'],['29','29 sem'],['30','30 sem'],['31','31 sem'],['32','32 sem'],
+                    ['33','33 sem'],['34','34 sem'],['35','35 sem'],['36','36 sem'],['37','37 sem'],
+                    ['38','38 sem'],['39','39 sem'],['40','≥ 40 sem']].map(([v,l])=>(
+                    <option key={v} value={v}>{l}</option>
+                  ))}
+                </select>
+                <select value={igDias} onChange={e=>setIgDias(e.target.value)} aria-label="Dias da IG ao nascer"
+                  style={{...selStyle,flex:'0 0 66px',paddingLeft:6,paddingRight:2}}>
+                  {['0','1','2','3','4','5','6'].map(d => <option key={d} value={d}>+{d}d</option>)}
+                </select>
+              </div>
             </Fld>
             <Fld label="Bilirrubina medida (mg/dL)">
               <input type="text" inputMode="decimal" placeholder="Ex: 12,5"
@@ -668,6 +701,20 @@ export default function IctericiaNeonatal() {
               </select>
             </Fld>
           </div>
+          {pma && (
+            <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:6,margin:'6px 0 8px',
+              padding:'7px 10px',borderRadius:RS,fontSize:12.5,
+              background: ig < 35 ? C.sbpL : "var(--tint-slate)",
+              border:`1px solid ${ig < 35 ? C.sbp : C.borda}`,
+              color: ig < 35 ? C.sbpTx : C.det}}>
+              <span>IG corrigida: <strong>{fmtIG(pma.semanas, pma.dias)}</strong></span>
+              <span style={{fontSize:11,opacity:.85}}>
+                {ig < 35
+                  ? '· usada na tabela SBP (< 35 sem)'
+                  : '· informativa — AAP 2022 usa IG ao nascer + horas de vida'}
+              </span>
+            </div>
+          )}
           {idadeFoiAutoCalculada && (
             <p style={{fontSize:11,color:"var(--tx-teal)",fontWeight:600,marginBottom:8}}>
               <Check size={12} style={ICONE_INLINE} strokeWidth={3} />Calculado automaticamente a partir do nascimento
@@ -952,18 +999,25 @@ export default function IctericiaNeonatal() {
 
   /* ── Resultado SBP ── */
   function renderSBP(r) {
-    const {ig,biliN,biliType,row,hasSBPNeuro,photoThresh,estThresh,isProphy,riseRate,bdN,zone} = r;
+    const {ig,igDias:igD,pma:pmaR,pmaAcimaTabela,biliN,biliType,row,hasSBPNeuro,photoThresh,estThresh,isProphy,riseRate,bdN,zone} = r;
     return (
       <>
-        <div style={{display:'flex',alignItems:'center',gap:10,padding:'8px 12px',
+        <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:10,padding:'8px 12px',
           borderRadius:RS,marginBottom:10,fontWeight:700,fontSize:13,
           background:C.sbpL,color:C.sbpTx,border:`2px solid ${C.sbp}`}}>
           <Badge type="sbp">SBP 2021</Badge>
-          Protocolo para RN &lt; 35 semanas (IG {ig} sem)
+          <span>
+            Protocolo para RN &lt; 35 semanas — IG ao nascer {fmtIG(ig, igD)} · IG corrigida {fmtIG(pmaR.semanas, pmaR.dias)}
+          </span>
         </div>
 
         <Card>
-          <CardTitle>Limiares calculados — {row.label}{hasSBPNeuro ? ' (valores inferiores — fator de risco)':''}</CardTitle>
+          <CardTitle>Limiares calculados — faixa {row.label} (IG corrigida){hasSBPNeuro ? ' · valores inferiores — fator de risco':''}</CardTitle>
+          {pmaAcimaTabela && (
+            <ABox type="warn"><AlertTriangle size={13}/>
+              IG corrigida ≥ 35 sem: a tabela SBP para RN &lt; 35 sem termina em 34⁶/⁷ sem — mantida a última faixa. Individualizar a conduta.
+            </ABox>
+          )}
           <div style={{display:'flex',flexWrap:'wrap',gap:7,marginBottom:10}}>
             <Pill color={C.aap}>Fototerapia: {fmtBR(row.photoL)}–{fmtBR(row.photoH)} mg/dL{hasSBPNeuro ? ` → usar ${fmtBR(row.photoL)}`:''}</Pill>
             <Pill color="#b71c1c">Exsanguinotransfusão: {fmtBR(row.estL)}–{fmtBR(row.estH)} mg/dL{hasSBPNeuro ? ` → usar ${fmtBR(row.estL)}`:''}</Pill>
@@ -1167,19 +1221,34 @@ export default function IctericiaNeonatal() {
                         style={{cursor:'pointer',fontWeight:600}}>{fmtBR(row[field])}</span>
                     );
                   }
+                  const isHlE = res?.type === 'SBP' && res.rowI === ri;
+                  const tdE = isHlE
+                    ? {...tdStyle, background:"var(--tint-amber)", outline:'2px solid #ffc107', outlineOffset:-2}
+                    : tdStyle;
                   return (
                     <tr key={ri} style={{background:ri%2?"var(--tint-slate)":''}}>
-                      <td style={{...tdStyle,fontWeight:700}}>{row.label}</td>
-                      <td style={tdStyle}>{eCell('photoL')} – {eCell('photoH')}</td>
-                      <td style={tdStyle}>{eCell('estL')} – {eCell('estH')}</td>
+                      <td style={{...tdE,fontWeight:700}}>{row.label}</td>
+                      <td style={tdE}>{eCell('photoL')} – {eCell('photoH')}</td>
+                      <td style={tdE}>{eCell('estL')} – {eCell('estH')}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          {res?.type === 'SBP' && (
+            <p style={{fontSize:12,color:C.sbpTx,marginTop:6,fontWeight:600}}>
+              IG ao nascer {fmtIG(res.ig, res.igDias)} + {fmtBR((res.hours/24).toFixed(1))} dias de vida = IG corrigida {fmtIG(res.pma.semanas, res.pma.dias)}
+            </p>
+          )}
           <p style={{fontSize:11,color:C.muted,marginTop:6,fontStyle:'italic'}}>
-            Toque em um valor para editar.
+            Toque em um valor para editar. Linha destacada = faixa da IG corrigida atual (IG ao nascer + dias de vida completos).
+          </p>
+          <p style={{fontSize:11,color:C.muted,marginTop:6,lineHeight:1.45,
+            paddingTop:6,borderTop:`1px dashed ${C.borda}`}}>
+            <strong>Nota — faixa 34⁰/⁷–34⁶/⁷ sem:</strong> valores do Manual SBP nº 10 (2021): fototerapia 10–12 mg/dL · EST 17–19 mg/dL.
+            A tabela original de Maisels et al. (J Perinatol 2012;32:660-4), na qual a SBP se baseia, propõe fototerapia 12–14 mg/dL nessa faixa (EST igual: 17–19 mg/dL).
+            O módulo adota o valor da SBP.
           </p>
         </Card>
       </div>

@@ -1,6 +1,6 @@
 // src/modulos/__tests__/neonatologia-3.test.js
 import { describe, it, expect } from 'vitest';
-import { interpolate, avaliarNascimento } from '../neonatologia-3.jsx';
+import { interpolate, avaliarNascimento, idadeCorrigida, fmtIG } from '../neonatologia-3.jsx';
 
 // Tabela sintética: breakpoints de horas AAP_H = [0,24,48,72,96].
 // igKeys em ordem decrescente (pega a 1ª faixa em que igW >= chave).
@@ -77,5 +77,34 @@ describe("avaliarNascimento — idade de vida a partir de data + hora", () => {
     expect(avaliarNascimento("", "", AGORA).status).toBe("sem-data");
     expect(avaliarNascimento(null, null, AGORA).status).toBe("sem-data");
     expect(avaliarNascimento(undefined, undefined, AGORA).status).toBe("sem-data");
+  });
+});
+
+describe('idadeCorrigida — IG ao nascer + dias de vida completos (SBP 2021 / Maisels 2012)', () => {
+  it('exemplo de Maisels 2012: 29 0/7 sem com 7 dias → 30 0/7 sem', () => {
+    expect(idadeCorrigida(29, 0, 7 * 24)).toEqual({ semanas: 30, dias: 0, totalDias: 210 });
+  });
+
+  it('usa só dias completos de vida (23 h não soma dia)', () => {
+    expect(idadeCorrigida(30, 0, 23)).toMatchObject({ semanas: 30, dias: 0 });
+    expect(idadeCorrigida(30, 0, 24)).toMatchObject({ semanas: 30, dias: 1 });
+  });
+
+  it('soma os dias da IG ao nascer e vira a semana', () => {
+    expect(idadeCorrigida(33, 6, 24)).toMatchObject({ semanas: 34, dias: 0 });
+    expect(idadeCorrigida(31, 4, 10 * 24)).toMatchObject({ semanas: 33, dias: 0 });
+  });
+
+  it('entradas inválidas não quebram', () => {
+    expect(idadeCorrigida(null, 0, 24)).toBeNull();
+    expect(idadeCorrigida(30, 0, -1)).toBeNull();
+    expect(idadeCorrigida(30, 0, NaN)).toBeNull();
+    expect(idadeCorrigida(30, '', 0)).toMatchObject({ semanas: 30, dias: 0 });
+    expect(idadeCorrigida(30, 9, 0)).toMatchObject({ semanas: 30, dias: 6 }); // dias limitados a 0–6
+  });
+
+  it('formata IG', () => {
+    expect(fmtIG(30, 0)).toBe('30 sem');
+    expect(fmtIG(31, 4)).toBe('31 sem 4 d');
   });
 });
