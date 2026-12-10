@@ -8,6 +8,8 @@ import {
   pacienteVazio,
   VAZIO,
   pesoParaCampo,
+  igDaBarra,
+  pmaDaBarra,
 } from '../paciente.js';
 
 describe('parsePesoKg — decimal-BR e entradas inválidas', () => {
@@ -128,5 +130,39 @@ describe('pesoParaCampo — peso da barra (kg) levado ao campo de um módulo', (
     expect(pesoParaCampo('-2')).toBe('');
     expect(pesoParaCampo(undefined, 'g')).toBe('');
     expect(pesoParaCampo(null)).toBe('');
+  });
+});
+
+describe('igDaBarra / pmaDaBarra — IG ao nascer e idade pós-menstrual da barra', () => {
+  it('IG válida (dias vazio = 0)', () => {
+    expect(igDaBarra({ igSemanas: '30', igDias: '4' })).toEqual({ semanas: 30, dias: 4 });
+    expect(igDaBarra({ igSemanas: '30', igDias: '' })).toEqual({ semanas: 30, dias: 0 });
+  });
+
+  it('IG implausível ou inválida → null (campo do módulo fica como era)', () => {
+    for (const p of [
+      {}, { igSemanas: '' }, { igSemanas: 'abc' }, { igSemanas: '19' }, { igSemanas: '45' },
+      { igSemanas: '30,5' }, { igSemanas: '30', igDias: '7' }, { igSemanas: '30', igDias: '-1' },
+      null, undefined,
+    ]) {
+      expect(igDaBarra(p)).toBeNull();
+    }
+  });
+
+  it('PMA = IG ao nascer + dias completos de vida', () => {
+    expect(pmaDaBarra({ igSemanas: '29', igDias: '0', idadeValor: '7', idadeUnidade: 'dias' }))
+      .toEqual({ semanas: 30, dias: 0, totalDias: 210 });
+    expect(pmaDaBarra({ igSemanas: '30', igDias: '4', idadeValor: '10,5', idadeUnidade: 'dias' }))
+      .toEqual({ semanas: 32, dias: 0, totalDias: 224 });
+  });
+
+  it('idade em meses é convertida (30,4375 d/mês)', () => {
+    expect(pmaDaBarra({ igSemanas: '28', igDias: '0', idadeValor: '1', idadeUnidade: 'meses' }))
+      .toEqual({ semanas: 32, dias: 2, totalDias: 226 });
+  });
+
+  it('sem IG ou sem idade → null', () => {
+    expect(pmaDaBarra({ igSemanas: '30', idadeValor: '' , idadeUnidade: 'dias' })).toBeNull();
+    expect(pmaDaBarra({ igSemanas: '', idadeValor: '5', idadeUnidade: 'dias' })).toBeNull();
   });
 });

@@ -1,6 +1,5 @@
 // src/modulos/sala-de-parto.jsx
 /* eslint-disable react-refresh/only-export-components -- exporta o motor de cálculo (calcMaterialSalaParto) para testes unitários */
-import { useState } from "react";
 import RodapeModulo from "../components/RodapeModulo";
 import BarraResultado, { BARRA_RESULTADO_H } from "../components/BarraResultado";
 import AvisoSanidade from "../components/AvisoSanidade";
@@ -13,7 +12,7 @@ import {
   Info,
 } from "lucide-react";
 import { fmtBR } from "../lib/numero";
-import { useCampoPeso } from "../lib/paciente";
+import { useCampoPeso, useCampoDaBarra, igDaBarra } from "../lib/paciente";
 import OrigemPeso from "../components/OrigemPeso";
 
 const COR = "#B45309"; // amber-700 — cor do módulo Sala de Parto
@@ -125,7 +124,11 @@ export function calcMaterialSalaParto(peso, ig) {
 
 export default function SalaDeParto() {
   const [pesoStr, setPesoStr, pesoDaBarra] = useCampoPeso();
-  const [igStr, setIgStr] = useState("");
+  // IG ao nascer (semanas completas) — nasce com a barra do paciente
+  const [igStr, setIgStr, igDaBarraAtiva] = useCampoDaBarra((p) => {
+    const ig = igDaBarra(p);
+    return ig ? String(ig.semanas) : null;
+  });
 
   const peso = parseFloat(pesoStr.replace(",", "."));
   const ig = parseFloat(igStr.replace(",", "."));
@@ -166,6 +169,7 @@ export default function SalaDeParto() {
             placeholder="Ex: 32"
             className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:!ring-2 focus:!ring-amber-500"
           />
+          <OrigemPeso ativo={igDaBarraAtiva} texto="IG da barra do paciente — altere aqui para usar outra" />
         </div>
       </div>
 
@@ -244,7 +248,7 @@ export default function SalaDeParto() {
       </div>
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="NRP-SBP · NRP/AAP · Cloherty — Manual of Neonatal Care"
       />
 

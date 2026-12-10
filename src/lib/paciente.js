@@ -9,6 +9,7 @@
 // armazenamento pode estar cheio/indisponível — nada disso pode quebrar a UI.
 
 import { useState, useSyncExternalStore } from "react";
+import { dataExiste } from "./data.js";
 
 const KEY = "pedhub-paciente";
 
@@ -204,4 +205,97 @@ export function useCampoPeso(unidade = "kg") {
   const daBarra = pesoParaCampo(paciente.peso, unidade);
   const valor = digitado === null ? daBarra : digitado;
   return [valor, setDigitado, digitado === null && daBarra !== ""];
+}
+
+/* ─── IG da barra → campos de IG dos módulos ───────────────────────────────── */
+//
+// A IG da barra é a IG AO NASCER (é a partir dela que a barra deriva a idade
+// corrigida). Só vai para os módulos quando é plausível: semanas inteiras de
+// 20 a 44 e dias inteiros de 0 a 6 (dias vazio = 0). Fora disso → null, e o
+// campo do módulo fica como sempre foi (vazio/padrão).
+export function igDaBarra(p) {
+  const sem = parseNum(p?.igSemanas);
+  if (sem === null || !Number.isInteger(sem) || sem < 20 || sem > 44) return null;
+  const d = parseNum(p?.igDias);
+  const dias = d === null ? 0 : d;
+  if (!Number.isInteger(dias) || dias < 0 || dias > 6) return null;
+  return { semanas: sem, dias };
+}
+
+// Data de nascimento da barra só quando completa (dd/mm/aaaa) — a barra grava
+// no blur e pode ter ficado pela metade. A validação da data segue no módulo.
+export function dnCompletaDaBarra(p) {
+  const dn = String(p?.dataNascimento ?? "").trim();
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(dn) ? dn : null;
+}
+
+// Mesma DN em ISO (aaaa-mm-dd), para campos <input type="date">. Data que não
+// existe no calendário (31/02) → null.
+export function dnIsoDaBarra(p) {
+  const dn = dnCompletaDaBarra(p);
+  if (!dn) return null;
+  const [d, m, a] = dn.split("/").map(Number);
+  if (!dataExiste(d, m, a)) return null;
+  return `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+// Idade pós-menstrual (IG ao nascer + idade cronológica, em dias completos).
+// Precisa de IG e idade preenchidas na barra; senão null.
+export function pmaDaBarra(p) {
+  const ig = igDaBarra(p);
+  const crono = calcCronoDias(p ?? {});
+  if (!ig || crono === null) return null;
+  const total = ig.semanas * 7 + ig.dias + Math.floor(crono);
+  return { semanas: Math.floor(total / 7), dias: total % 7, totalDias: total };
+}
+
+/* Campo de IG AO NASCER (semanas + dias) que nasce com a IG da barra.
+   Uso:
+     const [igSem, setIgSem, igDias, setIgDias, igDaBarra] = useCampoIG();
+   - `sem` / `dias` (opcionais) formatam o valor que vai para o campo — ex.:
+     select com faixa "< 24" e "≥ 40". `padraoDias` = valor do campo de dias
+     quando não há IG na barra (padrão "").
+   - Semanas e dias andam JUNTOS: mexeu em qualquer um dos dois no módulo,
+     os dois passam a valer o que está no módulo (nunca semanas digitadas
+     com dias vindos da barra).
+   - Último item = true quando os valores mostrados vieram da barra. */
+export function useCampoIG({ sem: fSem = String, dias: fDias = String, padraoDias = "" } = {}) {
+  const paciente = usePaciente();
+  const [local, setLocal] = useState(null); // null = ainda não mexeu nos campos
+  const deBarra = (snap) => {
+    const ig = igDaBarra(snap);
+    return ig ? { sem: fSem(ig.semanas), dias: fDias(ig.dias) } : null;
+  };
+  const barra = deBarra(paciente);
+  const atual = local ?? barra ?? { sem: "", dias: padraoDias };
+  const base = (prev) => prev ?? deBarra(getSnapshot()) ?? { sem: "", dias: padraoDias };
+  const setSem = (v) => setLocal((prev) => ({ ...base(prev), sem: v }));
+  const setDias = (v) => setLocal((prev) => ({ ...base(prev), dias: v }));
+  return [atual.sem, setSem, atual.dias, setDias, local === null && barra !== null];
+}
+
+/* Campo genérico que nasce com um dado DERIVADO da barra (data de nascimento,
+   faixa de IG, IG ≤ 32 sim/não, idade pós-menstrual…). Mesmo contrato de
+   useCampoPeso: enquanto o médico não mexer no campo, ele acompanha a barra;
+   mexeu → vale o do módulo.
+     const [valor, setValor, daBarra] = useCampoDaBarra((p) => …, padrao);
+   `derivar(paciente)` devolve o valor para o campo, ou null/"" quando a barra
+   não tem o dado (aí vale `padrao`). */
+const SEM_EDICAO = Symbol("sem-edicao");
+export function useCampoDaBarra(derivar, padrao = "") {
+  const paciente = usePaciente();
+  const [local, setLocal] = useState(SEM_EDICAO);
+  const doSnap = (snap) => {
+    const v = derivar(snap);
+    return v === null || v === undefined || v === "" ? null : v;
+  };
+  const derivado = doSnap(paciente);
+  const valor = local !== SEM_EDICAO ? local : derivado ?? padrao;
+  const set = (v) =>
+    setLocal((prev) => {
+      if (typeof v !== "function") return v;
+      const anterior = prev !== SEM_EDICAO ? prev : doSnap(getSnapshot()) ?? padrao;
+      return v(anterior);
+    });
+  return [valor, set, local === SEM_EDICAO && derivado !== null];
 }

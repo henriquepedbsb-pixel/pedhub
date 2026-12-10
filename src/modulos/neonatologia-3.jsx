@@ -9,7 +9,8 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import RodapeModulo from "../components/RodapeModulo";
-import { usePaciente, setPaciente } from "../lib/paciente";
+import { usePaciente, setPaciente, useCampoIG } from "../lib/paciente";
+import OrigemPeso from "../components/OrigemPeso";
 import {
   Calculator, ClipboardList, BookOpen, 
   AlertTriangle, Info, TrendingUp, Printer,
@@ -361,8 +362,11 @@ export default function IctericiaNeonatal() {
   const paciente = usePaciente();
 
   /* ── Inputs da calculadora ── */
-  const [igSel,       setIgSel]       = useState('');
-  const [igDias,      setIgDias]      = useState('0');
+  /* IG ao nascer: nasce com a IG da barra do paciente (select 23 = "< 24", 40 = "≥ 40") */
+  const [igSel, setIgSel, igDias, setIgDias, igDaBarra] = useCampoIG({
+    sem: (s) => String(Math.min(40, Math.max(23, s))),
+    padraoDias: '0',
+  });
   const [ageVal,     setAgeVal]      = useState('');
   const [ageUnit,     setAgeUnit]     = useState('h');
   const [bili,        setBili]        = useState('');
@@ -675,6 +679,7 @@ export default function IctericiaNeonatal() {
                   {['0','1','2','3','4','5','6'].map(d => <option key={d} value={d}>+{d}d</option>)}
                 </select>
               </div>
+              <OrigemPeso ativo={igDaBarra} texto="IG da barra do paciente — altere aqui para usar outra" />
             </Fld>
             <Fld label="Bilirrubina medida (mg/dL)">
               <input type="text" inputMode="decimal" placeholder="Ex: 12,5"

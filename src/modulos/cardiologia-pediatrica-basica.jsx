@@ -44,7 +44,7 @@ import {
   calcularDose,
 } from "../lib/pa-tratamento.js";
 import { fmtBR } from "../lib/numero";
-import { useCampoPeso } from "../lib/paciente";
+import { useCampoPeso, useCampoDaBarra, usePaciente, pmaDaBarra } from "../lib/paciente";
 import OrigemPeso from "../components/OrigemPeso";
 
 const COR = "#BE123C"; // rose-700 — cor do módulo Cardiologia Pediátrica Básica
@@ -921,7 +921,18 @@ function AbaTratamento() {
 // ABA: RECÉM-NASCIDO / < 1 ANO (tabela de Dionne)
 // ─────────────────────────────────────────────────────────────────────────────
 function AbaNeonatal() {
-  const [semana, setSemana] = useState(40); // idade pós-concepção (semanas)
+  // Idade pós-concepção (semanas). Nasce com a IGPM da barra (IG ao nascer +
+  // idade), levada à coluna mais próxima da tabela de Dionne, quando cai na
+  // faixa da tabela; senão, 40 como antes.
+  const paciente = usePaciente();
+  const pmaBarra = pmaDaBarra(paciente);
+  const [semana, setSemana, semanaDaBarra] = useCampoDaBarra((p) => {
+    const pma = pmaDaBarra(p);
+    if (!pma) return null;
+    const sem = pma.totalDias / 7;
+    if (sem < DIONNE_SEMANAS[0] || sem > DIONNE_SEMANAS[DIONNE_SEMANAS.length - 1]) return null;
+    return semanaMaisProxima(sem);
+  }, 40);
   const [pas, setPas] = useState("");
   const [pad, setPad] = useState("");
   const [pam, setPam] = useState("");
@@ -979,6 +990,12 @@ function AbaNeonatal() {
               <span key={s}>{s}</span>
             ))}
           </div>
+          {semanaDaBarra && pmaBarra && (
+            <OrigemPeso
+              ativo
+              texto={`IGPM da barra: ${pmaBarra.semanas} sem ${pmaBarra.dias} d → coluna de ${semana} sem — deslize para usar outra`}
+            />
+          )}
         </div>
 
         <div className="grid grid-cols-3 gap-2">
@@ -1208,7 +1225,7 @@ export default function CardiologiaPediatricaBasica() {
       </div>
 
       <RodapeModulo
-        revisao="07/2026"
+        revisao="12/2026"
         fonte="SBP 2019 (Nefrologia) · AAP 2017 (Flynn et al.) · Dionne et al. (Pediatr Nephrol 2012) · 7ª Diretriz Brasileira de HAS"
       />
     </div>

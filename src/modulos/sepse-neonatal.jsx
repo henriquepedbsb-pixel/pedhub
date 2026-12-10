@@ -16,6 +16,8 @@ import RodapeModulo from "../components/RodapeModulo";
 import Segmentado from "../components/Segmentado";
 import { Secao, Cartao, Aviso, Lista, ItemMarcavel, LinkModulo, Linha } from "../components/BlocosModulo";
 import { categoriaEOS } from "../lib/calc/sepseNeonatal";
+import { useCampoDaBarra, igDaBarra } from "../lib/paciente";
+import OrigemPeso from "../components/OrigemPeso";
 
 const COR = "#9A3412";
 
@@ -72,7 +74,11 @@ const CONDUTA = {
 };
 
 function TabRisco() {
-  const [ig, setIg] = useState("termo");
+  // Grupo de IG ao nascer (AAP 2018: ≥ 35 0/7 x ≤ 34 6/7) — nasce com a barra
+  const [ig, setIg, igDaBarraAtiva] = useCampoDaBarra((p) => {
+    const g = igDaBarra(p);
+    return g ? (g.semanas >= 35 ? "termo" : "pre") : null;
+  }, "termo");
   const [m, setM] = useState({});
   const cat = categoriaEOS(m);
   const c = CONDUTA[cat];
@@ -84,6 +90,7 @@ function TabRisco() {
           { valor: "termo", label: "≥ 35 semanas", cor: COR },
           { valor: "pre", label: "Menos de 35", cor: "#0E7490" },
         ]} />
+        <OrigemPeso ativo={igDaBarraAtiva} texto="Grupo pela IG da barra do paciente — toque para usar outro" />
       </div>
 
       {ig === "termo" ? (
@@ -184,7 +191,7 @@ export default function SepseNeonatal() {
         {tab === "risco" && <TabRisco />}
         {tab === "conduta" && <TabConduta />}
         <RodapeModulo
-          revisao="11/2026"
+          revisao="12/2026"
           fonte="AAP — Puopolo KM et al., Pediatrics 2018;142:e20182894 (≥ 35 sem) e e20182896 (≤ 34 6/7 sem); Pediatrics 2019;144:e20191881 (GBS) · ANVISA — Critérios Diagnósticos de IRAS em Neonatologia"
         />
       </div>
