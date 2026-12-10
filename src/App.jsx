@@ -47,6 +47,7 @@ const ItuPediatrica    = lazy(() => import("./modulos/itu-pediatrica"));
 const CetoacidoseDiabetica = lazy(() => import("./modulos/cetoacidose-diabetica"));
 const AnimaisPeconhentos = lazy(() => import("./modulos/animais-peconhentos"));
 const EnureseNoturna   = lazy(() => import("./modulos/enurese-noturna"));
+const DiluicaoMedicamentos = lazy(() => import("./modulos/diluicao-medicamentos"));
 const PediatriaGeral   = lazy(() => import("./modulos/pediatria-geral"));
 
 /* ─── Lazy imports — Neonatologia ────────────────────────────────────────── */
@@ -248,6 +249,7 @@ export default function App() {
           <Route path="/analgesia-sedacao" element={<AnalgesiaSedacao />} />
           <Route path="/dor"               element={<Dor />} />
           <Route path="/antibioticos"      element={<Antibioticos />} />
+          <Route path="/diluicao-medicamentos" element={<DiluicaoMedicamentos />} />
           <Route path="/sedacao"           element={<Sedacao />} />
           <Route path="/exames-lab"        element={<ExamesLab />} />
           <Route path="/idade-gestacional" element={<IdadeGestacional />} />
