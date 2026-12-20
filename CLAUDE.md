@@ -4,7 +4,7 @@ Repositório: `henriquepedbsb-pixel/pedhub` (**público durante a fase de testes
 todos os direitos reservados, ver `LICENSE`; no plano gratuito do GitHub, tornar
 o repositório privado tira o site do GitHub Pages do ar)
 Responsável médico: Dr. Henrique Flávio G. Gomes — CRM-DF 14.611
-Última atualização deste documento: 16/11/2026
+Última atualização deste documento: 20/12/2026
 
 ---
 
@@ -229,6 +229,28 @@ reabrir como "divergência":**
   3,2–7; começa em 1,6); P 1–2 e 1,6–3,5 mmol/kg/dia; calorias 45–55 na fase
   inicial e 90–120 kcal/kg/dia na estável. Na, K e Mg continuam nas faixas da
   ESPGHAN/ESPEN 2018, que coincidem com as da SBP.
+
+**Decisões clínicas do responsável médico no `canguru` (20/12/2026) — não
+reabrir como "divergência":**
+- **FM85 sai do volume de leite**, nunca de um nº solto de sachês: Plena =
+  1 g/25 mL (4 g/100 mL, padrão do rótulo), Meia = 1 g/50 mL, Manual = o
+  médico informa os sachês/dia e o módulo mostra a concentração resultante
+  (avisa acima de 4 g/100 mL, não trava).
+- **Zinco para no teto da SBP:** a dose sugerida segue a regra do protocolo
+  (2 ou 1 mg/kg/dia menos o zinco da dieta, de 36 sem de IGPM até 6 meses de
+  idade corrigida) e **nunca passa de 5 mg/dia** (Manual SBP 2024 de
+  Seguimento do RN de Alto Risco: 0,5–1 mg/kg/dia, máx. 5 mg/dia). Dose
+  editada manualmente acima do teto só gera aviso.
+- **Cálcio não entra na conta:** ele já vai indiretamente pelo cálculo do
+  fósforo (fosfato tricálcico 12,9%: 1 mL = 25 mg P + 50 mg Ca). O módulo só
+  informa quanto cálcio acompanha o fosfato; não soma o cálcio da dieta.
+- **Fósforo:** alvo de 75 mg/kg/dia mantido (dentro de 60–90 do
+  `seguimento-prematuro-risco`).
+- **Energia e proteína:** selo de comparação com a ESPGHAN 2022 (nutrição
+  enteral do pré-termo; 115–140 kcal/kg/dia, teto 160; 3,5–4,0 g/kg/dia, teto
+  4,5), só para pré-termo com PN < 1.800 g e até 40 sem de IGPM. Só compara,
+  não altera dose. (ESPGHAN/ESPEN 2018 é a diretriz de nutrição PARENTERAL —
+  não citar para dieta enteral.)
 
 ---
 

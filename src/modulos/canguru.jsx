@@ -3,7 +3,8 @@
 /**
  * canguru.jsx — PedHub
  * UCIN Canguru · Prescrição e Receituário Neonatal
- * Ref: ESPGHAN/ESPEN 2018 · NeoFax 2023 · SBP
+ * Ref: ESPGHAN 2022 (nutrição enteral do pré-termo) · SBP 2024 (Manual de
+ *      Seguimento do RN de Alto Risco) · NeoFax 2023 · rótulo do fabricante (FM85)
  */
 
 import { useState } from 'react';
@@ -17,7 +18,7 @@ import {
   Printer, AlertTriangle, CheckCircle,
   Info, ClipboardList, RefreshCw, Clock,
 } from 'lucide-react';
-import { fmtBR } from '../lib/numero';
+import { fmtBR, limparDecimal } from '../lib/numero';
 import { useCampoPeso, useCampoIG, useCampoDaBarra, dnIsoDaBarra } from '../lib/paciente';
 import OrigemPeso from '../components/OrigemPeso';
 
@@ -50,8 +51,60 @@ const R = '12px', RS = '8px';
 
 /* ── Constantes clínicas ── */
 const LM_100 = { kcal: 67, prot: 1.2, p: 14,  zn: 0.15, vitD: 2  };
+
+/* FM85 (Nestlé) — valores POR GRAMA; 1 sachê = 1 g (rótulo do fabricante).
+   Fortificação padrão do fabricante: 1 g para cada 25 mL de leite materno
+   (4 g/100 mL), atingida de forma gradual. A quantidade diária de FM85 é
+   DERIVADA do volume de leite — nunca um número solto de sachês:
+     plena  = 1 g/25 mL (4 g/100 mL)   ·   meia = 1 g/50 mL (2 g/100 mL)
+     manual = o médico informa os sachês/dia e o módulo mostra a concentração
+              resultante (avisa acima de 4 g/100 mL, padrão máximo do rótulo). */
 const FM85   = { kcal: 4.3,prot: 0.36,p: 11,  zn: 0.24, vitD: 35 };
+export const FM85_MODOS = {
+  plena:  { key: 'plena',  btn: 'Plena',  det: '1 g/25 mL',  g100: 4, mlPorG: 25 },
+  meia:   { key: 'meia',   btn: 'Meia',   det: '1 g/50 mL',  g100: 2, mlPorG: 50 },
+  manual: { key: 'manual', btn: 'Manual', det: 'sachês/dia', g100: null, mlPorG: null },
+};
+export const FM85_G100_MAX = 4;   // g/100 mL — concentração padrão máxima do rótulo
+const FM85_TOL = 0.05;            // tolerância de arredondamento na comparação com o máximo
+
+/* Fosfato tricálcico 12,9% — 1 mL = 25 mg P + 50 mg Ca (mesma composição de
+   referência do módulo Seguimento do Prematuro de Risco, dono do tema DMO).
+   Decisão do responsável médico (20/12/2026): o cálcio NÃO entra na conta —
+   ele já vai indiretamente pelo cálculo do fósforo. O módulo só informa
+   quanto cálcio acompanha o fosfato prescrito; não soma o cálcio da dieta. */
 const FOS_P_ML   = 25;
+const FOS_CA_ML  = 50;
+
+/* Faixas de referência de energia e proteína — ESPGHAN 2022 (Embleton et al.,
+   J Pediatr Gastroenterol Nutr 2023;76:248-268), RNPT em crescimento com
+   PN < 1.800 g: energia 115–140 kcal/kg/dia (acima de 140 só se o crescimento
+   estiver abaixo do esperado, sem passar de 160); proteína 3,5–4,0 g/kg/dia
+   (até 4,5 se o crescimento for lento). O módulo só COMPARA e sinaliza — não
+   altera nenhuma dose. A comparação é exibida para pré-termo com PN < 1.800 g
+   até 40 semanas de IGPM (as faixas descrevem a fase de crescimento do
+   pré-termo, não o lactente após o termo). */
+export const REF_ENTERAL = {
+  kcal: { min: 115, max: 140, teto: 160 },
+  prot: { min: 3.5, max: 4.0, teto: 4.5 },
+};
+const REF_PN_MAX_G   = 1800;
+const REF_IGPM_MAX   = 40;
+
+/* Zinco — teto do Manual SBP 2024 (sulfato de zinco 0,5–1 mg/kg/dia, de 36
+   semanas até 6 meses de idade corrigida, máximo de 5 mg/dia).
+   Decisão do responsável médico (20/12/2026): a dose sugerida segue a regra
+   do protocolo (2 ou 1 mg/kg/dia menos o zinco da dieta) e PARA em 5 mg/dia.
+   Se o médico editar a dose para acima do teto, o módulo só avisa. */
+export const ZN_TETO_MG_DIA = 5;
+
+/* Situa um valor numa faixa de referência { min, max, teto }. */
+export function situarNaFaixa(valor, { min, max, teto }) {
+  if (valor < min)   return 'abaixo';
+  if (valor <= max)  return 'na-faixa';
+  if (valor <= teto) return 'acima';
+  return 'acima-teto';
+}
 
 const FORMULAS = {
   aptamil:     { nome: 'Aptamil Premium 1', kcal: 67, prot: 1.2, p: 38, zn: 0.59, vitD: 44 },
@@ -136,7 +189,7 @@ const HOJE_ISO = new Date().toISOString().split('T')[0];
    MOTOR DE CÁLCULO COMPARTILHADO
 ════════════════════════════════════════════ */
 export function calcular({ pesoG, pesornG, igSemStr, igDiasStr, diasVidaStr,
-                    tipoDieta, volKgStr, tomadasStr, sachetStr, formula,
+                    tipoDieta, volKgStr, tomadasStr, fm85Modo = 'plena', sachetStr, formula,
                     ferroMarca = 'sulfato', znMarca = 'padrao', polivitMarca = 'growvit' }) {
   const peso   = parseFld(pesoG);
   const pesorn = parseFld(pesornG);
@@ -145,9 +198,8 @@ export function calcular({ pesoG, pesornG, igSemStr, igDiasStr, diasVidaStr,
   const dias   = parseInt(diasVidaStr,10) || 0;
   const vol    = parseFld(volKgStr);
   const tom    = parseInt(tomadasStr, 10) || 8;
-  const sach   = parseInt(sachetStr,  10) || 6;
 
-  if (!peso || !pesorn || ig < 22 || ig > 45 || !vol) return null;
+  if (!(peso > 0) || !(pesorn > 0) || ig < 22 || ig > 45 || !(vol > 0)) return null;
 
   const pk      = peso   / 1000;
   const pnk     = pesorn / 1000;
@@ -162,13 +214,31 @@ export function calcular({ pesoG, pesornG, igSemStr, igDiasStr, diasVidaStr,
   const volTotal = vol * pk;
   const volTom   = tom > 0 ? volTotal / tom : 0;
 
+  // FM85 em g/dia (1 g = 1 sachê): sai do volume de leite e da concentração
+  // escolhida; no modo manual, vem do nº de sachês/dia informado pelo médico.
+  let fm85G = 0;
+  if (tipoDieta === 'lm_fm85') {
+    const modoFm = FM85_MODOS[fm85Modo];
+    if (!modoFm) return null;
+    if (modoFm.key === 'manual') {
+      const s = parseFld(sachetStr);
+      if (!(s > 0)) return null;
+      fm85G = s;
+    } else {
+      fm85G = volTotal * modoFm.g100 / 100;
+    }
+  }
+  const fm85G100   = fm85G > 0 ? fm85G / volTotal * 100 : 0;   // concentração resultante
+  const fm85MlPorG = fm85G > 0 ? volTotal / fm85G : 0;         // mL de LM por sachê
+  const fm85Acima  = fm85G100 > FM85_G100_MAX + FM85_TOL;
+
   if (tipoDieta === 'lm' || tipoDieta === 'lm_fm85') {
     const f = volTotal / 100;
     dKcal += f * LM_100.kcal; dProt += f * LM_100.prot;
     dP    += f * LM_100.p;   dZn   += f * LM_100.zn; dVitD += f * LM_100.vitD;
     if (tipoDieta === 'lm_fm85') {
-      dKcal += sach * FM85.kcal; dProt += sach * FM85.prot;
-      dP    += sach * FM85.p;   dZn   += sach * FM85.zn; dVitD += sach * FM85.vitD;
+      dKcal += fm85G * FM85.kcal; dProt += fm85G * FM85.prot;
+      dP    += fm85G * FM85.p;   dZn   += fm85G * FM85.zn; dVitD += fm85G * FM85.vitD;
     }
   } else if (formula && FORMULAS[formula]) {
     const fm = FORMULAS[formula];
@@ -186,6 +256,12 @@ export function calcular({ pesoG, pesornG, igSemStr, igDiasStr, diasVidaStr,
 
   const diasTermoDiff   = (40 - ig) * 7 - igd;
   const idadeCorrigDias = preT ? Math.max(0, dias - diasTermoDiff) : dias;
+
+  // Comparação com a faixa de referência (ESPGHAN 2022) — feita sobre o mesmo
+  // valor arredondado que aparece na tela, para o selo nunca contradizer o número.
+  const refAplica = preT && pesorn < REF_PN_MAX_G && igCorrSem < REF_IGPM_MAX;
+  const kcalSit   = refAplica ? situarNaFaixa(Number(kcalKg.toFixed(1)), REF_ENTERAL.kcal) : null;
+  const protSit   = refAplica ? situarNaFaixa(Number(protKg.toFixed(2)), REF_ENTERAL.prot) : null;
 
   const ferroAtivo    = preT ? dias >= 30 : true;
   const ferroRateBase = pesorn < 1000 ? 4 : pesorn < 1500 ? 3 : pesorn < 2500 ? 2 : 1;
@@ -205,6 +281,7 @@ export function calcular({ pesoG, pesornG, igSemStr, igDiasStr, diasVidaStr,
   const pTom        = pVol / 4;
   const pSuficDieta = fosAtivo && dP >= 75 * pk;
   const pDoseMgKg   = pk > 0 ? pNecRaw / pk : 0;
+  const pCaMgKg     = pk > 0 ? pVol * FOS_CA_ML / pk : 0;   // cálcio que acompanha o fosfato
 
   // Zinco — indicado por IG/PN ao nascimento, inicia com IGPM ≥ 36 semanas,
   // SUSPENSO ao atingir 6 meses de idade corrigida (protocolo institucional).
@@ -214,7 +291,9 @@ export function calcular({ pesoG, pesornG, igSemStr, igDiasStr, diasVidaStr,
   const znSuspenso = znIndicado && idadeCorrigDias >= 180;
   const znAtivo    = znIndicado && !znSuspenso && igCorrSem >= 36;
   const znRate     = znAtivo ? (znHighCrit ? 2 : 1) : 0;
-  const znNec      = znAtivo ? Math.max(0, znRate * pk - dZn) : 0;
+  const znNecRegra = znAtivo ? Math.max(0, znRate * pk - dZn) : 0;   // pela regra, antes do teto
+  const znTetoAplicado = znNecRegra > ZN_TETO_MG_DIA;
+  const znNec      = znTetoAplicado ? ZN_TETO_MG_DIA : znNecRegra;
   const znVol      = znNec / znProd.mgMl;
   const znSemRest  = (znIndicado && !znSuspenso && !znAtivo) ? 36 - igCorrSem : 0;
 
@@ -243,18 +322,49 @@ export function calcular({ pesoG, pesornG, igSemStr, igDiasStr, diasVidaStr,
   return {
     pk, pnk, ig, igd, menor32, preT,
     volTotal, volTom, kcalKg, protKg, dP, dZn, dVitD,
+    fm85Modo: tipoDieta === 'lm_fm85' ? fm85Modo : null,
+    fm85G, fm85G100, fm85MlPorG, fm85Acima,
+    refAplica, kcalSit, protSit,
     ferroProd, znProd, polivitProd,
     ferroAtivo, ferroRate, ferroDose, ferroGotas, ferroDiasRest,
-    fosIndicado, fosSuspenso, fosAtivo, pVol, pTom, pSuficDieta, pDoseMgKg,
-    znIndicado, znSuspenso, znAtivo, znHighCrit, znMidCrit, znRate, znNec, znVol, znSemRest,
+    fosIndicado, fosSuspenso, fosAtivo, pVol, pTom, pSuficDieta, pDoseMgKg, pCaMgKg,
+    znIndicado, znSuspenso, znAtivo, znHighCrit, znMidCrit, znRate, znNec, znNecRegra, znTetoAplicado, znVol, znSemRest,
     vitDAlvo, vitDDieta, polivitVD, vitDTotal, vitDNec, vitDG200,
     igCorrSem, igCorrResto,
     alertUSG, alertEco, labHoje, proxLab, alert44,
     alerta28apx, alerta28ating,
     tipoDieta, formulaNome: formula && FORMULAS[formula] ? FORMULAS[formula].nome : '',
-    vol, tom, sach, dias,
+    vol, tom, dias,
   };
 }
+
+/* Número com 1 casa decimal só quando precisa ("9" e não "9,0"; "8,9"). */
+const fmt1 = n => (Number.isInteger(n) ? String(n) : fmtBR(n.toFixed(1)));
+
+/* Linha do FM85 — fonte única para a tela e para o texto copiado. */
+export function textoFm85(res) {
+  const conc = `${fmtBR(res.fm85G100.toFixed(1))} g/100 mL`;
+  if (res.fm85Modo === 'manual') {
+    return `${fmt1(res.fm85G)} ${res.fm85G === 1 ? 'sachê' : 'sachês'}/dia (1 g cada) · ${conc} · 1 sachê para cada ${fmt1(res.fm85MlPorG)} mL de LM`;
+  }
+  const modo = FM85_MODOS[res.fm85Modo];
+  return `1 sachê (1 g) para cada ${modo.mlPorG} mL de LM · ${conc} · ≈ ${fmtBR(res.fm85G.toFixed(1))} g/dia`;
+}
+
+/* Detalhe da dose de zinco — fonte única para a tela e para o texto copiado. */
+export function detalheZinco(res) {
+  if (res.znTetoAplicado) {
+    return `teto de ${ZN_TETO_MG_DIA} mg/dia — SBP 2024 · pela regra de ${res.znRate} mg/kg/dia seriam ${fmtBR(res.znNecRegra.toFixed(1))} mg/dia · ${res.znProd.sal}`;
+  }
+  return `${res.znRate} mg/kg/dia · ${res.znHighCrit ? '<32s ou PN<1500g' : '32–37s'} · ${res.znProd.sal}`;
+}
+
+const ROTULO_FAIXA = {
+  'abaixo':     'abaixo da faixa',
+  'na-faixa':   'na faixa',
+  'acima':      'acima da faixa',
+  'acima-teto': 'acima do teto',
+};
 
 /* ── Impressão isolada: abre popup com apenas o bloco alvo ── */
 function printById(id) {
@@ -323,7 +433,7 @@ export default function Canguru() {
 
       <RodapeModulo
         revisao="12/2026"
-        fonte="ESPGHAN/ESPEN 2018 · NeoFax 2023 · SBP"
+        fonte="ESPGHAN 2022 · SBP 2024 · NeoFax 2023"
       />
     </div>
   );
@@ -342,7 +452,8 @@ function TabPrescricao() {
   const [tipoDieta, setTipoDieta] = useState('');
   const [volKg,     setVolKg]     = useState('');
   const [tomadas,   setTomadas]   = useState('');
-  const [sachets,   setSachets]   = useState('6');
+  const [fm85Modo,  setFm85Modo]  = useState('plena');
+  const [sachets,   setSachets]   = useState('');
   const [formula,   setFormula]   = useState('aptamil');
   const [ferroMarca, setFerroMarca] = useState('sulfato');
   const [znMarca,    setZnMarca]    = useState('padrao');
@@ -367,11 +478,15 @@ function TabPrescricao() {
       setErro('Data de nascimento inválida ou no futuro.');
       return;
     }
+    if (tipoDieta === 'lm_fm85' && fm85Modo === 'manual' && !(parseFld(sachets) > 0)) {
+      setErro('Informe os sachês de FM85 por dia ou escolha a fortificação Plena/Meia.');
+      return;
+    }
     const r = calcular({
       pesoG, pesornG, igSemStr: igSem, igDiasStr: igDias,
       diasVidaStr: String(diasCalc),
       tipoDieta, volKgStr: volKg, tomadasStr: tomadas,
-      sachetStr: sachets, formula,
+      fm85Modo, sachetStr: sachets, formula,
       ferroMarca, znMarca, polivitMarca,
     });
     if (!r) { setErro('Dados inválidos. Verifique os campos.'); return; }
@@ -384,7 +499,7 @@ function TabPrescricao() {
     setNome(''); setPesoG(''); setPesornG('');
     setIgSem(''); setIgDias(''); setDataNasc('');
     setTipoDieta(''); setVolKg(''); setTomadas('');
-    setSachets('6'); setFormula('aptamil');
+    setFm85Modo('plena'); setSachets(''); setFormula('aptamil');
     setFerroMarca('sulfato'); setZnMarca('padrao'); setPolivitMarca('growvit');
     setFerroManual(''); setZnManual('');
     setResultado(null); setErro('');
@@ -443,13 +558,11 @@ function TabPrescricao() {
           </Fld>
         </Grid2>
         {tipoDieta === 'lm_fm85' && (
-          <Fld label="Sachês FM85/dia">
-            <div style={{ display: 'flex', gap: 6 }}>
-              {['2','4','6','8'].map(v => (
-                <BtnSel key={v} active={sachets === v} onClick={() => setSachets(v)}>{v}</BtnSel>
-              ))}
-            </div>
-          </Fld>
+          <Fm85Campo
+            modo={fm85Modo} setModo={setFm85Modo}
+            sachets={sachets} setSachets={setSachets}
+            pesoG={pesoG} volKg={volKg}
+          />
         )}
         {tipoDieta === 'formula' && (
           <Fld label="Fórmula"><SelectFm value={formula} onChange={setFormula} /></Fld>
@@ -527,7 +640,8 @@ function TabReceituario() {
   const [dataNasc, setDataNasc, dnDaBarra] = useCampoDaBarra(dnIsoDaBarra);
   const [tipoDieta, setTipoDieta] = useState('');
   const [volKg,     setVolKg]     = useState('');
-  const [sachets,   setSachets]   = useState('6');
+  const [fm85Modo,  setFm85Modo]  = useState('plena');
+  const [sachets,   setSachets]   = useState('');
   const [formula,   setFormula]   = useState('aptamil');
   const [ferroMarca, setFerroMarca] = useState('sulfato');
   const [znMarca,    setZnMarca]    = useState('padrao');
@@ -552,11 +666,15 @@ function TabReceituario() {
       setErro('Data de nascimento inválida ou no futuro.');
       return;
     }
+    if (tipoDieta === 'lm_fm85' && fm85Modo === 'manual' && !(parseFld(sachets) > 0)) {
+      setErro('Informe os sachês de FM85 por dia ou escolha a fortificação Plena/Meia.');
+      return;
+    }
     const r = calcular({
       pesoG, pesornG, igSemStr: igSem, igDiasStr: igDias,
       diasVidaStr: String(diasCalc),
       tipoDieta, volKgStr: volKg, tomadasStr: '8',
-      sachetStr: sachets, formula,
+      fm85Modo, sachetStr: sachets, formula,
       ferroMarca, znMarca, polivitMarca,
     });
     if (!r) { setErro('Dados inválidos. Verifique os campos.'); return; }
@@ -568,7 +686,7 @@ function TabReceituario() {
   function limpar() {
     setNomePac(''); setNrSES(''); setPesoG(''); setPesornG('');
     setIgSem(''); setIgDias(''); setDataNasc('');
-    setTipoDieta(''); setVolKg(''); setSachets('6'); setFormula('aptamil');
+    setTipoDieta(''); setVolKg(''); setFm85Modo('plena'); setSachets(''); setFormula('aptamil');
     setFerroMarca('sulfato'); setZnMarca('padrao'); setPolivitMarca('growvit');
     setFerroManual(''); setZnManual('');
     setResultado(null); setErro('');
@@ -628,13 +746,11 @@ function TabReceituario() {
           <Inp value={volKg} onChange={setVolKg} placeholder="150" mode="decimal" />
         </Fld>
         {tipoDieta === 'lm_fm85' && (
-          <Fld label="Sachês FM85/dia">
-            <div style={{ display: 'flex', gap: 6 }}>
-              {['2','4','6','8'].map(v => (
-                <BtnSel key={v} active={sachets === v} onClick={() => setSachets(v)}>{v}</BtnSel>
-              ))}
-            </div>
-          </Fld>
+          <Fm85Campo
+            modo={fm85Modo} setModo={setFm85Modo}
+            sachets={sachets} setSachets={setSachets}
+            pesoG={pesoG} volKg={volKg}
+          />
         )}
         {tipoDieta === 'formula' && (
           <Fld label="Fórmula"><SelectFm value={formula} onChange={setFormula} /></Fld>
@@ -727,14 +843,14 @@ function ResultPrescricao({ res, nome, ferroManual, setFerroManual, znManual, se
       if (!res.fosIndicado) return "Fosfato tricálcico 12,9%: não indicado (IG ≥ 32s e PN ≥ 1500 g)";
       if (res.fosSuspenso) return "Fosfato tricálcico 12,9%: suspenso (IGPM ≥ 40 sem)";
       if (res.pSuficDieta) return "Fosfato tricálcico 12,9%: não necessário — dieta supre ≥ 75 mg P/kg/dia";
-      return `Fosfato tricálcico 12,9% (${fmtBR(res.pDoseMgKg.toFixed(1))} mg P/kg/dia): ${fmtBR(res.pVol.toFixed(2))} mL/dia VO — 4 tomadas de ${fmtBR(res.pTom.toFixed(2))} mL a cada 6h`;
+      return `Fosfato tricálcico 12,9% (${fmtBR(res.pDoseMgKg.toFixed(1))} mg P/kg/dia): ${fmtBR(res.pVol.toFixed(2))} mL/dia VO — 4 tomadas de ${fmtBR(res.pTom.toFixed(2))} mL a cada 6h · acompanha ≈ ${fmtBR(res.pCaMgKg.toFixed(1))} mg Ca/kg/dia`;
     };
     const linhaZn = () => {
       if (!res.znIndicado) return "Zinco: não indicado (IG ≥ 37 sem)";
       if (res.znSuspenso) return "Zinco: suspenso — idade corrigida ≥ 6 meses";
       if (!res.znAtivo) return `Zinco: iniciar com IGPM ≥ 36 sem (faltam ${res.znSemRest} sem)`;
       if (res.znVol < 0.05) return `Zinco: não necessário — dieta supre alvo (${res.znRate} mg/kg/dia)`;
-      return `${znLabel}: ${fmtBR(znFinal.toFixed(2))} mL/dia VO 1×/dia (${res.znRate} mg/kg/dia · ${res.znProd.sal})`;
+      return `${znLabel}: ${fmtBR(znFinal.toFixed(2))} mL/dia VO 1×/dia (${detalheZinco(res)})`;
     };
     const linhaVitD = () =>
       res.vitDNec <= 0
@@ -749,7 +865,7 @@ function ResultPrescricao({ res, nome, ferroManual, setFerroManual, znManual, se
       `Fósforo: ${fmtBR((res.dP / res.pk).toFixed(1))} mg/kg/dia`,
       `Zinco: ${fmtBR((res.dZn / res.pk).toFixed(2))} mg/kg/dia`,
     ];
-    if (res.tipoDieta === 'lm_fm85') dieta.push(`FM85: ${res.sach} sachês/dia (1 sachê/25 mL LM)`);
+    if (res.tipoDieta === 'lm_fm85') dieta.push(`FM85: ${textoFm85(res)}`);
     if (res.tipoDieta === 'formula') dieta.push(`Fórmula: ${res.formulaNome}`);
 
     return montarTextoConduta({
@@ -802,16 +918,32 @@ function ResultPrescricao({ res, nome, ferroManual, setFerroManual, znManual, se
           <CardHead Icon={Droplets}>Dieta enteral</CardHead>
           <RxRow label="Volume total">{fmtBR(res.volTotal.toFixed(1))} mL/dia</RxRow>
           <RxRow label="Por tomada">{fmtBR(res.volTom.toFixed(1))} mL · {res.tom}× ao dia</RxRow>
-          <RxRow label="Calorias">{fmtBR(res.kcalKg.toFixed(1))} kcal/kg/dia</RxRow>
-          <RxRow label="Proteína">{fmtBR(res.protKg.toFixed(2))} g/kg/dia</RxRow>
+          <RxRow label="Calorias">
+            {fmtBR(res.kcalKg.toFixed(1))} kcal/kg/dia<FaixaTag sit={res.kcalSit} />
+          </RxRow>
+          <RxRow label="Proteína">
+            {fmtBR(res.protKg.toFixed(2))} g/kg/dia<FaixaTag sit={res.protSit} />
+          </RxRow>
           <RxRow label="Fósforo">{fmtBR((res.dP / res.pk).toFixed(1))} mg/kg/dia</RxRow>
           <RxRow label="Zinco">{fmtBR((res.dZn / res.pk).toFixed(2))} mg/kg/dia</RxRow>
           {res.tipoDieta === 'lm_fm85' && (
-            <RxRow label="FM85">{res.sach} sachês/dia · 1 sachê/25 mL LM</RxRow>
+            <RxRow label="FM85">{textoFm85(res)}</RxRow>
           )}
           {res.tipoDieta === 'formula' && (
             <RxRow label="Fórmula">{res.formulaNome}</RxRow>
           )}
+          {res.fm85Acima && (
+            <div style={{ marginTop: 8 }}>
+              <Alerta cor={COR.warn} bg={COR.warnL}>
+                <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  FM85 a {fmtBR(res.fm85G100.toFixed(1))} g/100 mL — acima de {FM85_G100_MAX} g/100 mL, a
+                  concentração padrão máxima do rótulo (1 g/25 mL). Confira os sachês/dia e o volume.
+                </span>
+              </Alerta>
+            </div>
+          )}
+          <NotaFaixa aplica={res.refAplica} leiteMaterno={res.tipoDieta !== 'formula'} />
         </Card>
 
         <Card>
@@ -863,6 +995,9 @@ function ResultPrescricao({ res, nome, ferroManual, setFerroManual, znManual, se
                   <div style={{ fontSize: 11, color: COR.warn, marginTop: 3 }}>
                     Distribuição 6/6h fixa — independente do horário das refeições
                   </div>
+                  <div className="print-hide" style={{ fontSize: 11, color: COR.muted, marginTop: 3 }}>
+                    Acompanha ≈ {fmtBR(res.pCaMgKg.toFixed(1))} mg de cálcio/kg/dia (1 mL = 50 mg Ca + 25 mg P)
+                  </div>
                 </>
               )}
             </RxItem>
@@ -888,13 +1023,14 @@ function ResultPrescricao({ res, nome, ferroManual, setFerroManual, znManual, se
                 <>
                   <strong>{fmtBR(znFinal.toFixed(2))} mL/dia</strong> VO 1×/dia
                   <span className="print-hide" style={{ color: COR.muted, fontSize: 11 }}>
-                    {' '}({res.znRate} mg/kg/dia · {res.znHighCrit ? '<32s ou PN<1500g' : '32–37s'} · {res.znProd.sal})
+                    {' '}({detalheZinco(res)})
                   </span>
                   <DoseEditor
                     suggested={res.znVol} value={znManual}
                     onChange={setZnManual} onReset={() => setZnManual('')}
                     unit="mL/dia" decimals={2}
                   />
+                  <ZnTetoAviso mgDia={znFinal * res.znProd.mgMl} />
                 </>
               )}
             </RxItem>
@@ -1129,13 +1265,14 @@ function ResultReceituario({ res, nomePac, nrSES, ferroManual, setFerroManual, z
                 <>
                   <strong>{fmtBR(znFinal.toFixed(2))} mL/dia</strong> VO 1×/dia
                   <span className="print-hide" style={{ color: COR.muted, fontSize: 11 }}>
-                    {' '}({res.znRate} mg/kg/dia · {res.znHighCrit ? '<32s ou PN<1500g' : '32–37s'} · {res.znProd.sal})
+                    {' '}({detalheZinco(res)})
                   </span>
                   <DoseEditor
                     suggested={res.znVol} value={znManual}
                     onChange={setZnManual} onReset={() => setZnManual('')}
                     unit="mL/dia" decimals={2}
                   />
+                  <ZnTetoAviso mgDia={znFinal * res.znProd.mgMl} />
                 </>
               )}
             </RxDocItem>
@@ -1273,6 +1410,120 @@ function SelectFm({ value, onChange }) {
         <option key={k} value={k}>{f.nome}</option>
       ))}
     </select>
+  );
+}
+
+/* Fortificação com FM85 — a quantidade diária sai do volume de leite
+   (peso × mL/kg) e da concentração escolhida. No modo manual o médico informa
+   os sachês/dia e vê a concentração que isso representa. Aqui é só prévia:
+   o número que vai para a prescrição é sempre o de calcular(). */
+function Fm85Campo({ modo, setModo, sachets, setSachets, pesoG, volKg }) {
+  const pk       = parseFld(pesoG) / 1000;
+  const vol      = parseFld(volKg);
+  const volTotal = pk > 0 && vol > 0 ? vol * pk : 0;
+  const cfg      = FM85_MODOS[modo] || FM85_MODOS.plena;
+  const manual   = cfg.key === 'manual';
+  const sNum     = parseFld(sachets);
+  const gDia     = manual ? (sNum > 0 ? sNum : 0) : volTotal * cfg.g100 / 100;
+  const g100     = volTotal > 0 && gDia > 0 ? gDia / volTotal * 100 : 0;
+  const acima    = g100 > FM85_G100_MAX + FM85_TOL;
+
+  let previa;
+  if (manual && !gDia) {
+    previa = 'Informe os sachês por dia (1 sachê = 1 g).';
+  } else if (!volTotal) {
+    previa = 'Preencha peso atual e volume para ver a quantidade diária.';
+  } else if (manual) {
+    previa = `${fmtBR(g100.toFixed(1))} g/100 mL · 1 sachê para cada ${fmt1(volTotal / gDia)} mL de LM (${fmtBR(volTotal.toFixed(1))} mL/dia)`;
+  } else {
+    previa = `≈ ${fmtBR(gDia.toFixed(1))} g/dia (1 sachê = 1 g) para ${fmtBR(volTotal.toFixed(1))} mL/dia · ${cfg.g100} g/100 mL`;
+  }
+
+  return (
+    <Fld label="Fortificação com FM85 *">
+      <div style={{ display: 'flex', gap: 6 }}>
+        {Object.values(FM85_MODOS).map(m => (
+          <BtnSel key={m.key} active={modo === m.key} onClick={() => setModo(m.key)}>
+            {m.btn}
+            <span style={{ display: 'block', fontSize: 11, fontWeight: 500, opacity: 0.9 }}>{m.det}</span>
+          </BtnSel>
+        ))}
+      </div>
+      {manual && (
+        <input
+          type="text"
+          inputMode="decimal"
+          value={sachets}
+          onChange={e => setSachets(limparDecimal(e.target.value))}
+          placeholder="Sachês de FM85 por dia — ex.: 6"
+          aria-label="Sachês de FM85 por dia"
+          style={{ width: '100%', marginTop: 8, padding: '11px 12px', borderRadius: RS, border: `1.5px solid ${COR.borda}`, fontSize: 14, background: "var(--surface)", color: "var(--text)", outline: 'none', boxSizing: 'border-box' }}
+        />
+      )}
+      <div style={{ fontSize: 11, color: COR.muted, marginTop: 5, lineHeight: 1.5 }}>{previa}</div>
+      {acima && (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 4, fontSize: 11, color: COR.warn, lineHeight: 1.5 }}>
+          <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>Acima de {FM85_G100_MAX} g/100 mL — concentração padrão máxima do rótulo (1 g/25 mL).</span>
+        </div>
+      )}
+      <div style={{ fontSize: 11, color: COR.muted, marginTop: 4, lineHeight: 1.5 }}>
+        Padrão do fabricante: 1 g para cada 25 mL de leite materno, atingido de forma gradual.
+      </div>
+    </Fld>
+  );
+}
+
+/* Selo que situa o aporte calculado na faixa de referência (só compara). */
+const FAIXA_COR = {
+  'abaixo':     { cor: '#D97706', bg: "var(--tint-amber)" },
+  'na-faixa':   { cor: '#16A34A', bg: "var(--tint-green)" },
+  'acima':      { cor: '#D97706', bg: "var(--tint-amber)" },
+  'acima-teto': { cor: '#DC2626', bg: "var(--tint-red)" },
+};
+
+function FaixaTag({ sit }) {
+  const c = FAIXA_COR[sit];
+  if (!c) return null;
+  return (
+    <span style={{ display: 'inline-block', marginLeft: 6, padding: '1px 7px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: c.cor, background: c.bg, whiteSpace: 'nowrap' }}>
+      {ROTULO_FAIXA[sit]}
+    </span>
+  );
+}
+
+function NotaFaixa({ aplica, leiteMaterno }) {
+  return (
+    <div style={{ fontSize: 11, color: COR.muted, marginTop: 10, padding: '8px 10px', background: COR.fundo, borderRadius: RS, lineHeight: 1.6 }}>
+      {aplica ? (
+        <>
+          <strong>Referência — ESPGHAN 2022 (pré-termo em crescimento):</strong> energia 115–140 kcal/kg/dia
+          (acima de 140 só se o crescimento estiver abaixo do esperado, até 160) · proteína 3,5–4,0 g/kg/dia
+          (até 4,5 se o crescimento for lento). Os selos apenas comparam o aporte calculado com a faixa.
+        </>
+      ) : (
+        <>
+          Faixas de energia e proteína da ESPGHAN 2022 não comparadas aqui: valem para pré-termo com
+          PN {'<'} 1.800 g em fase de crescimento (comparação exibida até 40 semanas de IGPM).
+        </>
+      )}
+      {leiteMaterno && (
+        <> Leite materno calculado com 1,2 g de proteína e 67 kcal por 100 mL (valor médio — varia com a fase da lactação).</>
+      )}
+    </div>
+  );
+}
+
+function ZnTetoAviso({ mgDia }) {
+  if (!(mgDia > ZN_TETO_MG_DIA + 0.005)) return null;
+  return (
+    <div className="print-hide" style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginTop: 5, fontSize: 11, color: COR.warn, lineHeight: 1.5 }}>
+      <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 2 }} />
+      <span>
+        {fmtBR(mgDia.toFixed(1))} mg de zinco/dia — acima do teto de {ZN_TETO_MG_DIA} mg/dia do Manual SBP 2024
+        (0,5–1 mg/kg/dia). Confira a dose.
+      </span>
+    </div>
   );
 }
 
