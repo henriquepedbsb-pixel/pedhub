@@ -192,7 +192,10 @@ Antes de escrever qualquer valor clínico, verificar se o domínio já tem dono:
 - Doses individuais por peso → `pedfarma`
 - Protocolos de emergência → `urgencias`
 - Fluidos e correções → `hidratacao`
-- Gotejamento e diluição → `dilucao-bic`
+- Gotejamento e diluição de infusão contínua neonatal → `dilucao-bic`
+- Diluição IV intermitente (antibióticos e uso geral: reconstituição, volume
+  final, tempo, mL/h) → `diluicao-medicamentos` (dados em `src/lib/diluicoes.js`,
+  contas em `src/lib/calc/diluicao.js`; sem dose — dose é do `pedfarma`)
 - Classificação de RN por IG/peso/AIG-PIG-GIG → `classificacao-rn`
   (reaproveita curvas de `percentis.jsx`, não duplica tabelas)
 - Escolha de ATB por síndrome → `antibioticos`

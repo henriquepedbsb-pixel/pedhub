@@ -8,7 +8,7 @@
 // Criar módulo = 1 entrada aqui + lazy import e <Route> em App.jsx + o arquivo
 // em src/modulos/. A ordem das entradas é a ordem dos cards no hub.
 import {
-  Activity, AlertTriangle, Baby, BedDouble, Biohazard, BookOpen, Brain, BrainCircuit, Bug, Calculator, CalendarClock, ClipboardList, Droplets, Eye, FlaskConical, Footprints, Gauge, Heart, Leaf, Microscope, Milk, Moon, Pill, Ruler, Scale, ScanEye, Shield, ShieldAlert, Stethoscope, Syringe, TestTube, Thermometer, Users, Waves, Wind, Zap,
+  Activity, AlertTriangle, Baby, BedDouble, Biohazard, BookOpen, Brain, BrainCircuit, Bug, Calculator, CalendarClock, ClipboardList, Droplets, Eye, FlaskConical, FlaskRound, Footprints, Gauge, Heart, Leaf, Microscope, Milk, Moon, Pill, Ruler, Scale, ScanEye, Shield, ShieldAlert, Stethoscope, Syringe, TestTube, Thermometer, Users, Waves, Wind, Zap,
 } from "lucide-react";
 
 /* ─── Hubs (portais) ─────────────────────────────────────────────────────── */
@@ -83,6 +83,8 @@ export const MODULOS = [
     tags: "amoxicilina paracetamol dipirona ibuprofeno azitromicina cefalexina antibiotico corticoide prednisolona dexametasona omeprazol ondansetrona dose bula prescricao medicamento remedio equivalencia hidrocortisona metilprednisolona prednisona salbutamol claritromicina ceftriaxona cefuroxima sulfametoxazol metronidazol clindamicina nitrofurantoina loratadina cetirizina hidroxizina esomeprazol lactulose simeticona fenobarbital levetiracetam carbamazepina valproato diazepam fluconazol nistatina aciclovir oseltamivir montelucaste sulfato ferroso ferro zinco vitamina d vitamina a naloxona difenidramina ipratropio budesonida domperidona" },
   { rota: "/antibioticos", label: "Antibioticoterapia", desc: "Escolha empírica por síndrome clínica", Icon: Stethoscope, cor: "#0D9488", grupo: "Pediatria Geral", secao: "Farmacologia & Imunização",
     tags: "antibiotico atb empirico pneumonia itu meningite celulite escolha sindrome otite oma faringite amigdalite sepse mastoidite pielonefrite erisipela abscesso" },
+  { rota: "/diluicao-medicamentos", label: "Diluição de Medicamentos", desc: "Antibióticos e uso geral · volume · mL/h", Icon: FlaskRound, cor: "#A21CAF", grupo: "Pediatria Geral", secao: "Farmacologia & Imunização",
+    tags: "diluicao diluir reconstituir reconstituicao soro fisiologico sf sg agua destilada concentracao maxima tempo de infusao velocidade bomba ml/h microgotas preparo endovenoso ev iv intermitente ampicilina oxacilina penicilina cristalina cefazolina ceftriaxona cefotaxima cefepima ceftazidima meropenem piperacilina tazobactam vancomicina gentamicina amicacina clindamicina metronidazol aciclovir fluconazol azitromicina sulfametoxazol trimetoprima bactrim dipirona ondansetrona metoclopramida furosemida levetiracetam hidrocortisona metilprednisolona" },
   { rota: "/vacinal", label: "Calendário Vacinal", desc: "SBIm 2026/2027 · SUS / Privado", Icon: Syringe, cor: "#06B6D4", grupo: "Pediatria Geral", secao: "Farmacologia & Imunização",
     tags: "vacina imunizacao calendario sbim pni atraso bcg hepatite pentavalente triplice meningo pneumo rotavirus febre amarela hpv dengue qdenga covid polio vip varicela nirsevimabe nirsevimab vsr" },
   /* ── Crescimento & Avaliação ── */
